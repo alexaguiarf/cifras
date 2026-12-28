@@ -33,8 +33,6 @@ p{margin:8px 0}.suave{color:var(--suave)}
 .lista li{display:flex;border-bottom:1px solid var(--linha)}
 .lista a{flex:1;min-width:0;padding:14px 4px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
 .lista b{display:block;font-size:21px}
-summary{font-size:21px;font-weight:700;padding:14px 0;min-height:48px;cursor:pointer}
-.lista .sug{flex:1;text-align:left;border:0;border-radius:0;padding:12px 4px}
 .estrela{border:0;background:none!important;font-size:27px;color:var(--suave)!important}
 .estrela[aria-pressed=true]{color:var(--acorde)!important}
 #musica{padding-bottom:210px}
@@ -120,11 +118,6 @@ main,.topo>div{padding-left:max(16px,env(safe-area-inset-left));padding-right:ma
   </form>
   <ul class="lista" id="lista"></ul>
   <p id="semNada" class="suave"></p>
-  <details id="caixaSug">
-    <summary>Sugestões de modas antigas</summary>
-    <p class="suave">Toque em uma música, procure a cifra na internet, copie e cole no app.</p>
-    <ul class="lista" id="sugestoes"></ul>
-  </details>
   <h2>Cópia das músicas</h2>
   <p class="suave">Guarde um arquivo com todas as músicas ou receba o arquivo de outra pessoa.</p>
   <div class="fila">
@@ -418,38 +411,17 @@ function listar(){
     const li=el('li'),a=el('a');a.href='#m='+encodeURIComponent(m.id);a.append(el('b','',m.titulo),el('span','suave',m.artista));
     const f=el('button','estrela','★');f.setAttribute('aria-pressed',!!m.fav);f.setAttribute('aria-label','Favorita: '+m.titulo);
     f.onclick=()=>{m.fav=!m.fav;salvarTudo();listar()};li.append(a,f);return li}));
-  $('semNada').textContent=r.length?'':musicas.length?'Nenhuma música encontrada.':'Ainda não há músicas neste aparelho. Digite o código da família aqui em cima, ou escolha uma das sugestões abaixo.';
+  $('semNada').textContent=r.length?'':musicas.length?'Nenhuma música encontrada.':'Ainda não há músicas neste aparelho. Digite o código da família aqui em cima.';
 }
 $('busca').oninput=listar;
 $('soFav').onclick=()=>{soFav=!soFav;$('soFav').setAttribute('aria-pressed',soFav);listar()};
 $('nova').onclick=()=>location.hash='nova';
 
-/* ---------- Sugestões (só nome e cantor) ---------- */
-const SUGESTOES=`Tião Carreiro e Pardinho: Pagode em Brasília, Rei do Gado, Boi Soberano, Rio de Lágrimas, A Coisa Tá Feia, Travessia do Araguaia
-Tonico e Tinoco: Chico Mineiro, Tristeza do Jeca, Moreninha Linda
-Cascatinha e Inhana: Índia, Meu Primeiro Amor, Colcha de Retalhos
-Belmonte e Amaraí: Saudade da Minha Terra
-Pena Branca e Xavantinho: Cuitelinho, Cio da Terra
-Sérgio Reis: O Menino da Porteira, Panela Velha
-Milionário e José Rico: Estrada da Vida
-Trio Parada Dura: As Andorinhas, Fuscão Preto
-Lourenço e Lourival: Franguinho na Panela
-João Mineiro e Marciano: Ainda Ontem Chorei de Saudade
-Chitãozinho e Xororó: Fio de Cabelo, No Rancho Fundo
-Renato Teixeira: Romaria
-Almir Sater: Tocando em Frente, Chalana`.split('\n').flatMap(l=>{const [a,t]=l.split(': ');return t.split(', ').map(x=>({titulo:x,artista:a}))});
-let sugerida=null;
-function listarSugestoes(){
-  const tem=new Set(musicas.map(m=>semAcento(m.titulo).trim())),r=SUGESTOES.filter(s=>!tem.has(semAcento(s.titulo)));
-  $('caixaSug').hidden=!r.length;
-  $('sugestoes').replaceChildren(...r.map(s=>{const li=el('li'),b=el('button','sug');b.append(el('b','',s.titulo),el('span','suave',s.artista));b.onclick=()=>{sugerida=s;location.hash='nova'};li.append(b);return li}));
-}
-
 /* ---------- Edição ---------- */
 let editando=null;
 function abreEdicao(m){
-  editando=m;const ini=m||sugerida;sugerida=null;$('tituloEd').textContent=m?'Editar música':'Adicionar música';
-  for(const [i,k] of [['eTitulo','titulo'],['eArtista','artista'],['eTom','tom'],['eRitmo','ritmo'],['eTexto','texto']])$(i).value=ini?.[k]||'';
+  editando=m;$('tituloEd').textContent=m?'Editar música':'Adicionar música';
+  for(const [i,k] of [['eTitulo','titulo'],['eArtista','artista'],['eTom','tom'],['eRitmo','ritmo'],['eTexto','texto']])$(i).value=m?.[k]||'';
   $('apagar').hidden=!m;
 }
 $('procurar').onclick=()=>{
@@ -490,7 +462,7 @@ function receber(txt,quieto){
       musicas.push({id,titulo:x.titulo,artista:s(x.artista),ritmo:s(x.ritmo),tom:s(x.tom),tomAnotado:s(x.tomAnotado),texto:x.texto,fav:!!x.fav,tr:Number.isInteger(x.tr)?x.tr:0});novas++;
     }
     if(quieto&&!novas)return;
-    salvarTudo();if(!$('inicio').hidden){listar();listarSugestoes()}avisar(novas+(novas===1?' música nova':' músicas novas')+(iguais?', '+iguais+' já estava(m) aqui':''));
+    salvarTudo();if(!$('inicio').hidden)listar();avisar(novas+(novas===1?' música nova':' músicas novas')+(iguais?', '+iguais+' já estava(m) aqui':''));
 }
 /* Músicas da família: musicas.bin é criptografado; a chave chega pelo link (#k=...), depois do #, que o navegador não envia ao site */
 async function buscarMusicas(aviso){
@@ -528,7 +500,7 @@ function rota(){
   const m=v&&musicas.find(x=>x.id===decodeURIComponent(v));
   const qual=k==='nova'||(k==='e'&&m)?'edicao':k==='m'&&m?'tela':'inicio';
   for(const i of ['inicio','tela','edicao'])$(i).hidden=i!==qual;
-  if(qual==='tela'){atual=m;mostrar()}else if(qual==='edicao')abreEdicao(m||null);else{listar();listarSugestoes()}
+  if(qual==='tela'){atual=m;mostrar()}else if(qual==='edicao')abreEdicao(m||null);else listar();
   acesa(qual==='tela');scrollTo(0,0);
 }
 addEventListener('hashchange',rota);
