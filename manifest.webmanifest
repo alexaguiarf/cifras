@@ -1,6 +1,6 @@
 {
-  "name": "Tocando Movimento",
-  "short_name": "Tocando Movimento",
+  "name": "Tocando o Movimento",
+  "short_name": "Tocando o Movimento",
   "lang": "pt-BR",
   "start_url": "./",
   "display": "standalone",
