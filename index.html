@@ -404,7 +404,7 @@ $('salvar').onclick=()=>{
   if(salvarTudo())location.replace('#m='+encodeURIComponent(m.id));
 };
 $('cancelar').onclick=()=>location.replace(editando?'#m='+encodeURIComponent(editando.id):'#');
-$('apagar').onclick=()=>{if(confirm('Apagar "'+editando.titulo+'"? Não dá para desfazer.')){musicas=musicas.filter(x=>x!==editando);salvarTudo();location.replace('#')}};
+$('apagar').onclick=()=>{if(confirm('Apagar "'+editando.titulo+'"? Não dá para desfazer.')){musicas=musicas.filter(x=>x!==editando);(cfg.apagadas??=[]).push(editando.id);salvarCfg();salvarTudo();location.replace('#')}};
 $('editar').onclick=()=>location.replace('#e='+encodeURIComponent(atual.id));
 $('voltar').onclick=()=>location.hash='';
 
@@ -412,18 +412,32 @@ $('voltar').onclick=()=>location.hash='';
 $('importar').onclick=()=>$('arquivo').click();
 $('arquivo').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{
-    const j=JSON.parse((await f.text()).replace(/^\uFEFF/,'')),l=Array.isArray(j)?j:j.musicas;let novas=0,iguais=0;
+  try{receber(await f.text())}catch{avisar('Este arquivo não é de músicas do app.')}
+};
+function receber(txt,quieto){
+    const j=JSON.parse(txt.replace(/^\uFEFF/,'')),l=Array.isArray(j)?j:j.musicas;let novas=0,iguais=0;
     if(!Array.isArray(l))throw 0;
     for(const x of l){
       if(!x||typeof x.titulo!=='string'||typeof x.texto!=='string')continue;
       const s=v=>typeof v==='string'?v:'',id=s(x.id)||'m'+Date.now().toString(36)+novas;
+      if(quieto&&cfg.apagadas?.includes(id))continue;
       if(musicas.some(m=>m.id===id)){iguais++;continue}
       musicas.push({id,titulo:x.titulo,artista:s(x.artista),ritmo:s(x.ritmo),tom:s(x.tom),tomAnotado:s(x.tomAnotado),texto:x.texto,fav:!!x.fav,tr:Number.isInteger(x.tr)?x.tr:0});novas++;
     }
-    salvarTudo();listar();listarSugestoes();avisar(novas+(novas===1?' música nova':' músicas novas')+(iguais?', '+iguais+' já estava(m) aqui':''));
-  }catch{avisar('Este arquivo não é de músicas do app.')}
-};
+    if(quieto&&!novas)return;
+    salvarTudo();if(!$('inicio').hidden){listar();listarSugestoes()}avisar(novas+(novas===1?' música nova':' músicas novas')+(iguais?', '+iguais+' já estava(m) aqui':''));
+}
+/* Músicas da família: musicas.bin é criptografado; a chave chega pelo link (#k=...), depois do #, que o navegador não envia ao site */
+async function buscarMusicas(aviso){
+  if(!cfg.chave)return;
+  try{
+    const r=await fetch('musicas.bin',{cache:'no-cache'});if(!r.ok)throw 0;
+    const b=new Uint8Array(await r.arrayBuffer()),bruta=Uint8Array.from(atob(cfg.chave.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const k=await crypto.subtle.importKey('raw',bruta,'AES-CBC',false,['decrypt']);
+    receber(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:b.slice(0,16)},k,b.slice(16))),true);
+  }catch{if(aviso)avisar('Não consegui abrir as músicas. Confira o link e a internet.')}
+}
+function usarChave(v){history.replaceState(null,'',location.pathname);cfg.chave=v;salvarCfg();buscarMusicas(true)}
 $('exportar').onclick=async()=>{
   if(!musicas.length){avisar('Ainda não há músicas para guardar.');return}
   const f=new File([JSON.stringify({musicas},null,1)],'minhas-cifras.txt',{type:'text/plain'});
@@ -433,13 +447,16 @@ $('exportar').onclick=async()=>{
 
 /* ---------- Navegação ---------- */
 function rota(){
-  rolar(false);const [k,v]=location.hash.slice(1).split('='),m=v&&musicas.find(x=>x.id===decodeURIComponent(v));
+  rolar(false);const [k,v]=location.hash.slice(1).split('=');if(k==='k'&&v)usarChave(v);
+  const m=v&&musicas.find(x=>x.id===decodeURIComponent(v));
   const qual=k==='nova'||(k==='e'&&m)?'edicao':k==='m'&&m?'tela':'inicio';
   for(const i of ['inicio','tela','edicao'])$(i).hidden=i!==qual;
   if(qual==='tela'){atual=m;mostrar()}else if(qual==='edicao')abreEdicao(m||null);else{listar();listarSugestoes()}
   acesa(qual==='tela');scrollTo(0,0);
 }
-addEventListener('hashchange',rota);rota();
+addEventListener('hashchange',rota);
+if(!location.hash.startsWith('#k='))buscarMusicas(false);
+rota();
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
