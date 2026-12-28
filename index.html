@@ -44,6 +44,7 @@ summary{font-size:21px;font-weight:700;padding:14px 0;min-height:48px;cursor:poi
 .palavra{display:inline-block;white-space:pre;vertical-align:bottom}
 .pedaco{display:inline-block;vertical-align:bottom}
 .ac{display:block;min-height:0;height:1.35em;padding:0 .3em 0 0;border:0;background:none;color:var(--acorde);font-weight:700;text-align:left;min-width:0}
+.so .pedaco>span{display:none}.so .ac{padding-right:.8em}
 .secao{font-weight:700;margin:1em 0 .3em}
 .tab{font:.72em/1.4 Consolas,monospace;white-space:pre;overflow-x:auto}
 .barra{position:fixed;inset:auto 0 0;background:var(--painel);border-top:1px solid var(--linha);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
@@ -60,6 +61,46 @@ dialog::backdrop{background:#0008}
 dialog .desenho{width:210px;margin:0 auto 14px}
 textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overflow:auto}
 #aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));background:var(--texto);color:var(--fundo);padding:12px 18px;border-radius:10px;z-index:5;width:max-content;max-width:90vw}
+main,.topo>div{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+/* Tela larga: botões em uma linha só */
+@media(min-width:640px){
+  .barra{display:flex;justify-content:center;gap:18px}
+  .barra .fila{margin:0;flex-wrap:nowrap}
+  #musica{padding-bottom:110px}
+  #aviso{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+/* Tablet */
+@media(min-width:700px) and (min-height:501px){
+  #letra{font-size:calc(var(--tam,21px)*1.2)}
+  .barra{gap:36px}
+  .barra .fila,.barra .grupo{gap:10px}
+  .barra button{min-width:56px;min-height:54px}
+}
+/* Tablet deitado: acordes sempre à vista, ao lado da letra */
+@media(min-width:900px) and (min-height:501px){
+  main,.topo>div{max-width:1180px}
+  #inicio .lista{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}
+  #musica{display:grid;grid-template-columns:minmax(0,1fr) 276px;gap:36px;align-items:start}
+  #lado{position:sticky;top:80px;max-height:calc(100dvh - 170px);overflow-y:auto;border-left:1px solid var(--linha);padding-left:22px}
+  #lado{display:flex;flex-direction:column}
+  #lado h2{margin:4px 0 12px}
+  #lado .desenhos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  #lado .desenho{width:auto}
+  #caixaAfina{order:1}
+}
+/* Celular deitado: quase toda a altura para a letra */
+@media(max-height:500px) and (orientation:landscape){
+  .topo{position:static;padding:4px 0}
+  .topo button,.barra button{min-height:40px;min-width:42px;padding:0 11px;font-size:16px}
+  .barra{padding:4px 8px calc(4px + env(safe-area-inset-bottom));gap:12px}
+  .barra output{min-width:30px}
+  #musica{padding-bottom:70px}
+  #musica h1{font-size:24px;margin-top:10px}
+  #letra{margin-top:10px}
+  #aviso{bottom:60px}
+  .rolando .barra{left:auto;right:calc(8px + env(safe-area-inset-right));bottom:6px;padding:0;border:0;background:none}
+  .rolando .barra .fila:first-child,.rolando .barra .grupo,.rolando #instr{display:none}
+}
 </style>
 </head>
 <body>
@@ -97,16 +138,20 @@ textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overfl
     <button id="editar">Editar</button>
   </div></div>
   <main id="musica">
+    <div>
     <h1 id="titulo" style="margin-bottom:2px"></h1>
     <p id="dados" class="suave" style="margin-top:0"></p>
     <button id="anotado" hidden></button>
     <div id="letra"></div>
+    </div>
+    <aside id="lado">
     <h2>Acordes desta música</h2>
     <div id="caixaAfina" style="max-width:340px;margin-bottom:18px">
       <label for="afina">Afinação da viola</label>
       <select id="afina"><option value="E">Cebolão em Mi</option><option value="D">Cebolão em Ré</option><option value="G">Rio Abaixo (Sol)</option></select>
     </div>
     <div id="desenhos" class="desenhos"></div>
+    </aside>
   </main>
   <div class="barra">
     <div class="fila">
@@ -299,6 +344,7 @@ function linha(l,tr){
   }
   ps.push([ac,l.slice(ult)]);
   if(!ps.some(p=>p[0])){d.textContent=l;return d}
+  if(!ps.some(p=>p[1].trim()))d.classList.add('so');
   let pal=null;
   const fecha=()=>{if(pal){d.append(pal);pal=null}};
   for(const [c,t] of ps){
@@ -349,7 +395,7 @@ function passo(t){
   if(pos>=document.documentElement.scrollHeight-innerHeight)return rolar(false);
   requestAnimationFrame(passo);
 }
-function rolar(v){rolando=v;$('rolar').textContent=v?'❚❚ Parar':'▶ Rolar';if(v){pos=scrollY;antes=performance.now();requestAnimationFrame(passo)}}
+function rolar(v){rolando=v;document.body.classList.toggle('rolando',v);$('rolar').textContent=v?'❚❚ Parar':'▶ Rolar';if(v){pos=scrollY;antes=performance.now();requestAnimationFrame(passo)}}
 $('rolar').onclick=()=>rolar(!rolando);
 const vel=d=>{cfg.vel=Math.min(9,Math.max(1,cfg.vel+d));salvarCfg();$('vel').textContent=cfg.vel};
 $('rapido').onclick=()=>vel(1);$('lento').onclick=()=>vel(-1);
