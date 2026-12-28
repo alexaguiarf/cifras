@@ -8,11 +8,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-192.png">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff">
 <style>
-:root{color-scheme:light dark;--fundo:#fff;--texto:#16181d;--suave:#5b6270;--linha:#d9dde4;--painel:#f2f4f7;--acorde:#1b3fae;--sobre:#fff}
-@media(prefers-color-scheme:dark){:root{--fundo:#14171c;--texto:#eceef2;--suave:#a4abb8;--linha:#333944;--painel:#20252d;--acorde:#9db8ff;--sobre:#10131a}}
+:root{color-scheme:light;--fundo:#fff;--texto:#16181d;--suave:#5b6270;--linha:#d9dde4;--painel:#f2f4f7;--acorde:#1b3fae;--sobre:#fff}
+:root[data-tema=escuro]{color-scheme:dark;--fundo:#14171c;--texto:#eceef2;--suave:#a4abb8;--linha:#333944;--painel:#20252d;--acorde:#9db8ff;--sobre:#10131a}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--fundo);color:var(--texto);font:18px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
@@ -71,6 +70,7 @@ textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overfl
   <div class="fila" style="margin-top:10px">
     <button id="soFav" aria-pressed="false">★ Favoritas</button>
     <button id="nova" class="forte">Adicionar música</button>
+    <button class="tema"></button>
   </div>
   <ul class="lista" id="lista"></ul>
   <p id="semNada" class="suave"></p>
@@ -92,6 +92,7 @@ textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overfl
 <section id="tela" hidden>
   <div class="topo"><div class="fila">
     <button id="voltar">← Voltar</button><span class="vao"></span>
+    <button class="tema"></button>
     <button id="fav" class="estrela" aria-label="Favorita">★</button>
     <button id="editar">Editar</button>
   </div></div>
@@ -152,6 +153,17 @@ let cfg=Object.assign({tam:21,vel:3,instr:'viola',afina:'E'},ler('cfg',{}));
 let atual=null,soFav=false,tAviso;
 const salvarTudo=()=>gravar('musicas',musicas), salvarCfg=()=>gravar('cfg',cfg);
 function avisar(t){$('aviso').textContent=t;$('aviso').hidden=false;clearTimeout(tAviso);tAviso=setTimeout(()=>$('aviso').hidden=true,3500)}
+
+/* ---------- Claro e escuro ---------- */
+const sisEscuro=matchMedia('(prefers-color-scheme:dark)');
+function pintar(){
+  const escuro=cfg.tema?cfg.tema==='escuro':sisEscuro.matches;
+  document.documentElement.dataset.tema=escuro?'escuro':'claro';
+  document.querySelector('meta[name=theme-color]').content=escuro?'#14171c':'#ffffff';
+  for(const b of document.querySelectorAll('.tema')){b.textContent=escuro?'Claro':'Escuro';b.setAttribute('aria-label',escuro?'Mudar para tela clara':'Mudar para tela escura')}
+}
+for(const b of document.querySelectorAll('.tema'))b.onclick=()=>{cfg.tema=document.documentElement.dataset.tema==='escuro'?'claro':'escuro';salvarCfg();pintar()};
+sisEscuro.addEventListener('change',pintar);pintar();
 
 /* ---------- Acordes ---------- */
 const N={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
