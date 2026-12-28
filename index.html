@@ -111,11 +111,6 @@ main,.topo>div{padding-left:max(16px,env(safe-area-inset-left));padding-right:ma
     <button id="nova" class="forte">Adicionar música</button>
     <button class="tema"></button>
   </div>
-  <form id="caixaCodigo" hidden>
-    <label for="codigo">Código da família</label>
-    <p class="suave">Digite o código uma vez para as músicas aparecerem neste aparelho.</p>
-    <div class="fila"><input id="codigo" inputmode="numeric" autocomplete="off" style="flex:1;min-width:180px;font-size:22px"><button class="forte" id="usarCodigo">Mostrar as músicas</button></div>
-  </form>
   <ul class="lista" id="lista"></ul>
   <p id="semNada" class="suave"></p>
   <h2>Cópia das músicas</h2>
@@ -404,14 +399,13 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('tela'
 /* ---------- Lista ---------- */
 const semAcento=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function listar(){
-  $('caixaCodigo').hidden=!!cfg.chave;
   const q=semAcento($('busca').value.trim());
   const r=musicas.filter(m=>(!soFav||m.fav)&&semAcento(m.titulo+' '+m.artista).includes(q)).sort((a,b)=>a.titulo.localeCompare(b.titulo,'pt-BR'));
   $('lista').replaceChildren(...r.map(m=>{
     const li=el('li'),a=el('a');a.href='#m='+encodeURIComponent(m.id);a.append(el('b','',m.titulo),el('span','suave',m.artista));
     const f=el('button','estrela','★');f.setAttribute('aria-pressed',!!m.fav);f.setAttribute('aria-label','Favorita: '+m.titulo);
     f.onclick=()=>{m.fav=!m.fav;salvarTudo();listar()};li.append(a,f);return li}));
-  $('semNada').textContent=r.length?'':musicas.length?'Nenhuma música encontrada.':'Ainda não há músicas neste aparelho. Digite o código da família aqui em cima.';
+  $('semNada').textContent=r.length?'':musicas.length?'Nenhuma música encontrada.':'Ainda não há músicas neste aparelho.';
 }
 $('busca').oninput=listar;
 $('soFav').onclick=()=>{soFav=!soFav;$('soFav').setAttribute('aria-pressed',soFav);listar()};
@@ -474,19 +468,19 @@ async function buscarMusicas(aviso){
     receber(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:b.slice(0,16)},k,b.slice(16))),true);
   }catch{if(aviso)avisar('Não consegui abrir as músicas. Confira o link e a internet.')}
 }
-function usarChave(v){history.replaceState(null,'',location.pathname);cfg.chave=v;salvarCfg();$('caixaCodigo').hidden=true;buscarMusicas(true)}
-$('caixaCodigo').onsubmit=async e=>{
-  e.preventDefault();const cod=$('codigo').value.replace(/\D/g,'');if(!cod){avisar('Digite o código.');return}
-  const bt=$('usarCodigo');bt.disabled=true;bt.textContent='Abrindo…';
+function usarChave(v){history.replaceState(null,'',location.pathname);cfg.chave=v;salvarCfg();buscarMusicas(true)}
+/* Endereço curto (#1234567890): os números abrem codigo.bin, que guarda a chave */
+async function abrirPeloEndereco(cod){
+  history.replaceState(null,'',location.pathname);
   try{
-    const r=await fetch('codigo.bin',{cache:'no-cache'});if(!r.ok)throw new Error('rede');
+    const r=await fetch('codigo.bin',{cache:'no-cache'});if(!r.ok)throw 0;
     const b=new Uint8Array(await r.arrayBuffer()),base=await crypto.subtle.importKey('raw',new TextEncoder().encode(cod),'PBKDF2',false,['deriveKey']);
     const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b.slice(0,16),iterations:300000},base,{name:'AES-CBC',length:256},false,['decrypt']);
-    let t='';try{t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:b.slice(16,32)},k,b.slice(32)))}catch(x){}
-    if(t.startsWith('CIFRAS:')){usarChave(t.slice(7));$('codigo').value=''}else avisar('Código errado. Confira os números.');
-  }catch(x){avisar('Não consegui conectar. Confira a internet.')}
-  bt.disabled=false;bt.textContent='Mostrar as músicas';
-};
+    const t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:b.slice(16,32)},k,b.slice(32)));
+    if(!t.startsWith('CIFRAS:'))throw 0;
+    usarChave(t.slice(7));
+  }catch(x){if(!musicas.length)avisar('Não consegui abrir as músicas. Confira o endereço e a internet.')}
+}
 $('exportar').onclick=async()=>{
   if(!musicas.length){avisar('Ainda não há músicas para guardar.');return}
   const f=new File([JSON.stringify({musicas},null,1)],'minhas-cifras.txt',{type:'text/plain'});
@@ -496,7 +490,7 @@ $('exportar').onclick=async()=>{
 
 /* ---------- Navegação ---------- */
 function rota(){
-  rolar(false);const [k,v]=location.hash.slice(1).split('=');if(k==='k'&&v)usarChave(v);
+  rolar(false);const [k,v]=location.hash.slice(1).split('=');if(k==='k'&&v)usarChave(v);if(/^\d{10}$/.test(k))abrirPeloEndereco(k);
   const m=v&&musicas.find(x=>x.id===decodeURIComponent(v));
   const qual=k==='nova'||(k==='e'&&m)?'edicao':k==='m'&&m?'tela':'inicio';
   for(const i of ['inicio','tela','edicao'])$(i).hidden=i!==qual;
