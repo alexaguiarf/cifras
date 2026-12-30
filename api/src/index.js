@@ -116,7 +116,7 @@ async function ler(req, env) {
   if (!Array.isArray(fotos) || !fotos.length || fotos.length > 4 || !fotos.every(f => typeof f === 'string' && f.startsWith(PREFIXO)))
     throw new Falha(400, 'Mande de 1 a 4 fotos.');
   const dia = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-  if (!(await env.CONTADOR.getByName('geral').usar(dia, Number(env.LIMITE_DIA)))) throw new Falha(429, 'O limite de fotos de hoje acabou. Amanhã volta a funcionar.');
+  if (!(await env.CONTADOR.getByName('fotos').usar(dia, Number(env.LIMITE_DIA)))) throw new Falha(429, 'O limite de fotos de hoje acabou. Amanhã volta a funcionar.');
 
   const m = await perguntar(fotos, env);
   if (!m) throw new Falha(502, 'Não consegui ler desta vez. Tente de novo.');
