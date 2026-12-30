@@ -96,6 +96,7 @@ dialog .desenho b{font-size:34px}
 #dlgFoto h2{margin:0 0 8px}
 #dlgFoto button{width:100%;min-height:56px;margin-top:10px}
 #fotos button{position:relative;width:96px;min-height:0;height:124px;padding:0;overflow:hidden}
+#fotos .girar{display:block;height:48px;margin-top:6px}
 #fotos img{width:100%;height:100%;object-fit:cover}
 #fotos span{position:absolute;left:0;right:0;bottom:0;background:#000b;color:#fff;font-size:15px;padding:3px}
 #conferir{background:var(--painel);border-radius:14px;padding:12px 16px 16px;margin:12px 0}
@@ -554,13 +555,14 @@ $('voltar').onclick=()=>{if(atual===lida&&lida){if(!confirm('Sair sem salvar est
 
 /* ---------- Foto da música ---------- */
 /* Endereço da API (pasta api/). Vazio = botão escondido. */
-const API_FOTO=location.hostname==='localhost'?'http://localhost:8787':'';
+const API_FOTO='';
 let fotos=[],pedido=null;
 function verFotos(){
-  $('fotos').replaceChildren(...fotos.map((f,i)=>{const b=el('button'),im=el('img');im.src=f;im.alt='Página '+(i+1);b.append(im,el('span','','Remover'));b.setAttribute('aria-label','Remover a página '+(i+1));b.onclick=()=>{fotos.splice(i,1);verFotos()};return b}));
+  $('fotos').replaceChildren(...fotos.map((f,i)=>{const b=el('button'),im=el('img');im.src=f;im.alt='Página '+(i+1);b.append(im,el('span','','Remover'));b.setAttribute('aria-label','Remover a página '+(i+1));b.onclick=()=>{fotos.splice(i,1);verFotos()};
+    const g=el('button','girar','Girar'),d=el('div');g.setAttribute('aria-label','Girar a página '+(i+1));g.onclick=async()=>{g.disabled=true;fotos[i]=await pedaco(fotos[i],0,1,true);verFotos()};d.append(b,g);return d}));
   $('lerFoto').hidden=!fotos.length;$('tirar').hidden=$('galeria').hidden=fotos.length>=4;
   $('tirar').querySelector('span').textContent=fotos.length?'Tirar foto de outra página':'Tirar foto';
-  $('msgFoto').textContent=fotos.length?'Se a música continua em outra página, junte mais uma foto.':'Deixe a página reta, inteira na foto e com boa luz.';
+  $('msgFoto').textContent=fotos.length?'Se a foto ficou de lado, toque em Girar. Se a música continua em outra página, junte mais uma foto.':'Deixe a página reta, inteira na foto e com boa luz.';
 }
 $('foto').onclick=()=>{fotos=[];verFotos();$('dlgFoto').showModal()};
 $('tirar').onclick=()=>$('camera').click();$('galeria').onclick=()=>$('album').click();
@@ -571,17 +573,26 @@ async function reduzir(f){
     c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85);
   }finally{URL.revokeObjectURL(u)}
 }
+/* Corta uma faixa da foto (de y até y+h, em fração da altura) ou gira um quarto de volta. */
+async function pedaco(src,y,h,girar){
+  const im=new Image();im.src=src;await im.decode();
+  const w=im.naturalWidth,a=im.naturalHeight,c=el('canvas'),x=c.getContext('2d');
+  if(girar){c.width=a;c.height=w;x.translate(a,0);x.rotate(Math.PI/2);x.drawImage(im,0,0)}
+  else{c.width=w;c.height=Math.round(a*h);x.drawImage(im,0,-Math.round(a*y))}
+  return c.toDataURL('image/jpeg',.85);
+}
 $('camera').onchange=$('album').onchange=async e=>{
   const fs=[...e.target.files];e.target.value='';
   try{for(const f of fs)if(fotos.length<4)fotos.push(await reduzir(f));verFotos()}catch{verFotos();$('msgFoto').textContent='Não consegui abrir esta foto. Tente outra.'}
 };
 const senhaFoto=async()=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('foto:'+cfg.chave)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-function lendo(v){$('botoesFoto').hidden=v;for(const b of $('fotos').children)b.disabled=v}
+function lendo(v){$('botoesFoto').hidden=v;for(const b of $('fotos').querySelectorAll('button'))b.disabled=v}
 $('lerFoto').onclick=async()=>{
-  const p=pedido=new AbortController();lendo(true);$('msgFoto').textContent='Lendo a música. Pode levar um ou dois minutos.';
+  const p=pedido=new AbortController();lendo(true);$('msgFoto').textContent='Lendo a música. Leva alguns segundos.';
   let erro='';acesa(true);
   try{
-    const r=await fetch(API_FOTO+'/ler',{method:'POST',signal:p.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+await senhaFoto()},body:JSON.stringify({imagens:fotos})});
+    const paginas=[];for(const f of fotos){const p=[];for(const y of [0,.44])p.push(await pedaco(f,y,.56));paginas.push(p)}
+    const r=await fetch(API_FOTO+'/ler',{method:'POST',signal:p.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+await senhaFoto()},body:JSON.stringify({paginas})});
     const j=await r.json();if(!r.ok)erro=j.erro||'Não consegui ler. Tente de novo.';
     else{lida={id:'lida',titulo:j.titulo,artista:j.artista,ritmo:j.ritmo,tom:parte(j.tom)?j.tom:'',tomAnotado:parte(j.tomAnotado)?j.tomAnotado:'',texto:converter(j.texto),duvidas:j.duvidas||[],fotos:fotos.slice()}}
   }catch{erro='Não consegui falar com a leitura de fotos. Confira a internet.'}

@@ -8,7 +8,6 @@
     "ORIGENS": "https://alexaguiarf.github.io",
     "DEEPSEEK_URL": "https://api.deepseek.com/chat/completions",
     "MODELO": "deepseek-flash",
-    "ESFORCO": "high",
     "LIMITE_DIA": "60"
   },
   "durable_objects": { "bindings": [{ "name": "CONTADOR", "class_name": "Contador" }] },
