@@ -10,6 +10,9 @@
     "ESFORCO": "medium",
     "LIMITE_DIA": "60"
   },
-  "durable_objects": { "bindings": [{ "name": "CONTADOR", "class_name": "Contador" }] },
-  "exports": { "Contador": { "type": "durable-object", "storage": "sqlite" } }
+  "durable_objects": { "bindings": [{ "name": "CONTADOR", "class_name": "Contador" }, { "name": "ACERVO", "class_name": "Acervo" }] },
+  "exports": {
+    "Contador": { "type": "durable-object", "storage": "sqlite" },
+    "Acervo": { "type": "durable-object", "storage": "sqlite" }
+  }
 }

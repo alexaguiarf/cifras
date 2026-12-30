@@ -546,10 +546,11 @@ $('salvar').onclick=()=>{
   if(!t){const a=[...texto.matchAll(/\[([^\]]+)\]/g)].map(x=>x[1]).find(x=>RE.test(x));if(a)t=mudaTom(a,0)}
   const d={titulo,artista:$('eArtista').value.trim(),ritmo:$('eRitmo').value.trim(),tom:t,texto};
   let m=editando;if(m){if(m.tom!==t)m.tr=0;Object.assign(m,d)}else{m={id:'m'+Date.now().toString(36),...d};if(corrigindo&&lida){m.tomAnotado=lida.tomAnotado;lida=null}musicas.push(m)}
-  if(salvarTudo())location.replace('#m='+encodeURIComponent(m.id));
+  if(!musicas.includes(m))musicas.push(m);
+  if(salvarTudo()){mudou(m.id);location.replace('#m='+encodeURIComponent(m.id))}
 };
 $('cancelar').onclick=()=>location.replace(corrigindo?'#lida':editando?'#m='+encodeURIComponent(editando.id):'#');
-$('apagar').onclick=()=>{if(confirm('Apagar "'+editando.titulo+'"? Não dá para desfazer.')){musicas=musicas.filter(x=>x!==editando);cfg.apagadas=(cfg.apagadas||[]).concat(editando.id);salvarCfg();salvarTudo();location.replace('#')}};
+$('apagar').onclick=()=>{if(confirm('Apagar "'+editando.titulo+'"? Ela sai de todos os aparelhos.')){musicas=musicas.filter(x=>x!==editando);cfg.apagadas=(cfg.apagadas||[]).concat(editando.id);salvarCfg();salvarTudo();mudou(editando.id);location.replace('#')}};
 $('editar').onclick=()=>location.replace('#e='+encodeURIComponent(atual.id));
 $('voltar').onclick=()=>{if(atual===lida&&lida){if(!confirm('Sair sem salvar esta música?'))return;lida=null}location.hash=''};
 
@@ -601,7 +602,7 @@ $('fecharFoto').onclick=()=>$('dlgFoto').close();
 $('dlgFoto').addEventListener('close',()=>{const p=pedido;pedido=null;p?.abort();lendo(false);if($('tela').hidden)acesa(false)});
 $('guardarLida').onclick=()=>{
   const {duvidas,fotos:_,...d}=lida,m={...d,id:'m'+Date.now().toString(36)};musicas.push(m);
-  if(salvarTudo()){lida=null;location.replace('#m='+encodeURIComponent(m.id));avisar('Música salva')}else musicas.pop();
+  if(salvarTudo()){mudou(m.id);lida=null;location.replace('#m='+encodeURIComponent(m.id));avisar('Música salva')}else musicas.pop();
 };
 $('corrigir').onclick=()=>location.replace('#corrigir');
 $('verFoto').onclick=()=>{$('dlgCorpo').replaceChildren(...lida.fotos.map((f,i)=>{const im=el('img');im.src=f;im.alt='Foto da página '+(i+1);return im}));$('dlg').classList.add('grande');$('dlg').showModal()};
@@ -621,7 +622,7 @@ function receber(txt,quieto){
       const s=v=>typeof v==='string'?v:'',id=s(x.id)||'m'+Date.now().toString(36)+novas;
       if(quieto&&cfg.apagadas?.includes(id))continue;
       if(musicas.some(m=>m.id===id)){iguais++;continue}
-      musicas.push({id,titulo:x.titulo,artista:s(x.artista),ritmo:s(x.ritmo),tom:s(x.tom),tomAnotado:s(x.tomAnotado),texto:x.texto,fav:!!x.fav,tr:Number.isInteger(x.tr)?x.tr:0});novas++;
+      musicas.push({id,titulo:x.titulo,artista:s(x.artista),ritmo:s(x.ritmo),tom:s(x.tom),tomAnotado:s(x.tomAnotado),texto:x.texto,fav:!!x.fav,tr:Number.isInteger(x.tr)?x.tr:0});novas++;if(!quieto)mudou(id);
     }
     if(quieto&&!novas)return;
     salvarTudo();if(!$('inicio').hidden)listar();avisar(novas+(novas===1?' música nova':' músicas novas')+(iguais?', '+iguais+' já estava(m) aqui':''));
@@ -636,7 +637,42 @@ async function buscarMusicas(aviso){
     receber(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:b.slice(0,16)},k,b.slice(16))),true);
   }catch{if(aviso)avisar('Não consegui abrir as músicas. Confira o link e a internet.')}
 }
-function usarChave(v){history.replaceState(null,'',location.pathname);cfg.chave=v;salvarCfg();listar();buscarMusicas(true)}
+function usarChave(v){history.replaceState(null,'',location.pathname);cfg.chave=v;salvarCfg();listar();buscarMusicas(true).then(sincronizar)}
+/* Mesmo acervo em todos os aparelhos. cfg.fila guarda o que falta enviar (vale sem internet); cfg.rev, até onde já recebi. Favorita e tom escolhido ficam em cada aparelho. */
+let trocando=false,deNovo=false;
+function mudou(id){(cfg.fila??={})[id]=(cfg.fila[id]||0)+1;salvarCfg();sincronizar()}
+async function sincronizar(){
+  if(!API_FOTO||!cfg.chave)return;
+  if(trocando){deNovo=true;return}
+  trocando=true;
+  try{
+    if(cfg.rev==null){cfg.fila??={};for(const m of musicas)if(/^m[0-9a-z]{8}$/.test(m.id))cfg.fila[m.id]??=1;cfg.rev=0;salvarCfg()}
+    do{
+      deNovo=false;
+      const vao=Object.entries(cfg.fila||{}).slice(0,50);
+      const mudancas=vao.map(([id])=>{const m=musicas.find(x=>x.id===id);return m?{id,titulo:m.titulo,artista:m.artista,ritmo:m.ritmo,tom:m.tom,tomAnotado:m.tomAnotado,texto:m.texto}:{id,apagada:true}});
+      const r=await fetch(API_FOTO+'/musicas',{method:'POST',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+await senhaFoto()},body:JSON.stringify({desde:cfg.rev,mudancas})});
+      if(!r.ok)throw 0;
+      const j=await r.json();for(const [id,n] of vao)if(cfg.fila[id]===n)delete cfg.fila[id];
+      const minhas=new Set(vao.map(x=>x[0]));let novas=0;
+      for(const {id,apagada,...d} of j.musicas){
+        if(cfg.fila?.[id])continue;
+        const m=musicas.find(x=>x.id===id);
+        if(apagada){musicas=musicas.filter(x=>x.id!==id);if(!cfg.apagadas?.includes(id))cfg.apagadas=(cfg.apagadas||[]).concat(id);continue}
+        if(cfg.apagadas?.includes(id))cfg.apagadas=cfg.apagadas.filter(x=>x!==id);
+        if(m){if(m.tom!==d.tom)m.tr=0;Object.assign(m,d)}else{musicas.push({id,...d,fav:false,tr:0});if(!minhas.has(id))novas++}
+      }
+      if(!salvarTudo())break;
+      cfg.rev=j.rev;salvarCfg();
+      if(j.musicas.length&&!$('inicio').hidden)listar();
+      if(novas)avisar(novas+(novas===1?' música nova':' músicas novas'));
+      if(Object.keys(cfg.fila||{}).length)deNovo=true;
+    }while(deNovo);
+  }catch{}
+  trocando=false;
+}
+addEventListener('online',sincronizar);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizar()});
 /* Endereço curto (#1234567890): os números abrem codigo.bin, que guarda a chave */
 async function abrirPeloEndereco(cod){
   history.replaceState(null,'',location.pathname);
@@ -666,7 +702,7 @@ function rota(){
   acesa(qual==='tela');scrollTo(0,0);
 }
 addEventListener('hashchange',rota);
-if(!location.hash.startsWith('#k='))buscarMusicas(false);
+if(!location.hash.startsWith('#k='))buscarMusicas(false).then(sincronizar);
 rota();
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});

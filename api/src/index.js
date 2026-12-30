@@ -2,7 +2,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import Anthropic from '@anthropic-ai/sdk';
 
-const MAX_CORPO = 12 * 1024 * 1024;
+const MAX_CORPO = 12 * 1024 * 1024, MAX_ACERVO = 4 * 1024 * 1024, MAX_MUSICAS = 3000;
 const INSTRUCOES = `Você transcreve cifras de uma apostila brasileira de viola caipira a partir de fotos. As fotos, na ordem, são páginas da MESMA música.
 
 Exemplo de linhas: {"marcas":"","letra":"[Introdução]"}, {"marcas":"A % E7 A","letra":""}, {"marcas":"","letra":""}, {"marcas":"E % B7","letra":"[E]{Quan}do a [%]{lu}a clare[B7]{ou}"}.
@@ -64,6 +64,31 @@ export class Contador extends DurableObject {
     if (n >= limite) return false;
     await this.ctx.storage.put('uso', { dia, n: n + 1 });
     return true;
+  }
+}
+
+// Acervo da família: a última gravação que chega vale. A versão anterior fica em "antigas", e apagar só marca, para dar para recuperar.
+export class Acervo extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS musicas (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, apagada INTEGER NOT NULL, dados TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS antigas (id TEXT NOT NULL, rev INTEGER NOT NULL, apagada INTEGER NOT NULL, dados TEXT NOT NULL, quando INTEGER NOT NULL)');
+  }
+  trocar(desde, mudancas) {
+    return this.ctx.storage.transactionSync(() => {
+      let rev = this.sql.exec('SELECT COALESCE(MAX(rev), 0) AS r FROM musicas').one().r;
+      for (const { id, apagada, dados } of mudancas) {
+        const [velha] = this.sql.exec('SELECT * FROM musicas WHERE id = ?', id).toArray();
+        const novo = apagada ? velha?.dados ?? '{}' : JSON.stringify(dados);
+        if (velha && velha.dados === novo && velha.apagada === +apagada) continue;
+        if (!velha && this.sql.exec('SELECT COUNT(*) AS n FROM musicas').one().n >= MAX_MUSICAS) return null;
+        if (velha) this.sql.exec('INSERT INTO antigas VALUES (?, ?, ?, ?, ?)', id, velha.rev, velha.apagada, velha.dados, Date.now());
+        this.sql.exec('INSERT OR REPLACE INTO musicas VALUES (?, ?, ?, ?)', id, ++rev, +apagada, novo);
+      }
+      const linhas = this.sql.exec('SELECT * FROM musicas WHERE rev > ? ORDER BY rev', desde > rev ? 0 : desde).toArray();
+      return { rev, musicas: linhas.map(l => (l.apagada ? { id: l.id, apagada: true } : { id: l.id, ...JSON.parse(l.dados) })) };
+    });
   }
 }
 
@@ -129,15 +154,37 @@ async function ler(req, env) {
   };
 }
 
+async function trocarMusicas(req, env) {
+  if (!(await senhaCerta(req, env))) throw new Falha(401, 'Este aparelho não está liberado.');
+  if (Number(req.headers.get('Content-Length') ?? 0) > MAX_ACERVO) throw new Falha(413, 'Músicas demais de uma vez.');
+  const bruto = await req.text();
+  if (bruto.length > MAX_ACERVO) throw new Falha(413, 'Músicas demais de uma vez.');
+  let j;
+  try { j = JSON.parse(bruto); } catch { throw new Falha(400, 'Pedido inválido.'); }
+  const certa = m => m && typeof m.id === 'string' && m.id && m.id.length <= 100
+    && (m.apagada === true || (typeof m.titulo === 'string' && m.titulo.trim() && typeof m.texto === 'string' && m.texto.length <= 60000));
+  if (!Number.isInteger(j?.desde) || j.desde < 0 || !Array.isArray(j.mudancas) || j.mudancas.length > 50 || !j.mudancas.every(certa))
+    throw new Falha(400, 'Pedido inválido.');
+  const r = await env.ACERVO.getByName('familia').trocar(j.desde, j.mudancas.map(m => ({
+    id: m.id, apagada: m.apagada === true,
+    dados: { titulo: texto(m.titulo, 200), artista: texto(m.artista, 200), ritmo: texto(m.ritmo, 100), tom: texto(m.tom, 10), tomAnotado: texto(m.tomAnotado, 10), texto: m.texto },
+  })));
+  if (!r) throw new Falha(507, 'O acervo está cheio.');
+  return r;
+}
+
+const ROTAS = { '/ler': ler, '/musicas': trocarMusicas };
+
 export default {
   async fetch(req, env) {
     const origem = req.headers.get('Origin') ?? '', cab = { Vary: 'Origin', 'Cache-Control': 'no-store' };
     if (env.ORIGENS.split(',').includes(origem)) cab['Access-Control-Allow-Origin'] = origem;
-    if (new URL(req.url).pathname !== '/ler') return new Response('Não encontrado', { status: 404, headers: cab });
+    const rota = ROTAS[new URL(req.url).pathname];
+    if (!rota) return new Response('Não encontrado', { status: 404, headers: cab });
     if (req.method === 'OPTIONS')
       return new Response(null, { status: 204, headers: { ...cab, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
     if (req.method !== 'POST') return Response.json({ erro: 'Use POST.' }, { status: 405, headers: cab });
-    try { return Response.json(await ler(req, env), { headers: cab }); }
+    try { return Response.json(await rota(req, env), { headers: cab }); }
     catch (e) {
       if (!(e instanceof Falha)) console.error(e);
       return Response.json({ erro: e instanceof Falha ? e.message : 'Algo deu errado. Tente de novo.' }, { status: e.status ?? 500, headers: cab });
