@@ -92,6 +92,15 @@ dialog{border:0;border-radius:18px;background:var(--fundo);color:var(--texto);pa
 dialog::backdrop{background:#000a}
 dialog .desenho{width:210px;margin:0 auto 14px}
 dialog .desenho b{font-size:34px}
+#dlgFoto{width:min(460px,94vw)}
+#dlgFoto h2{margin:0 0 8px}
+#dlgFoto button{width:100%;min-height:56px;margin-top:10px}
+#fotos button{position:relative;width:96px;min-height:0;height:124px;padding:0;overflow:hidden}
+#fotos img{width:100%;height:100%;object-fit:cover}
+#fotos span{position:absolute;left:0;right:0;bottom:0;background:#000b;color:#fff;font-size:15px;padding:3px}
+#conferir{background:var(--painel);border-radius:14px;padding:12px 16px 16px;margin:12px 0}
+#duvidas{margin:6px 0 12px;padding-left:20px}
+#dlg.grande{width:min(1000px,96vw)}#dlg img{width:100%;display:block;margin-bottom:12px}
 textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overflow:auto}
 #aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(176px + env(safe-area-inset-bottom));background:var(--texto);color:var(--fundo);padding:13px 20px;border-radius:12px;z-index:5;width:max-content;max-width:90vw}
 
@@ -159,6 +168,7 @@ textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overfl
 
 <svg hidden>
   <symbol id="i-estrela" viewBox="0 0 24 24"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.3L12 17.4l-5.6 3 1.1-6.3L3 9.7l6.2-.9z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></symbol>
   <symbol id="i-volta" viewBox="0 0 24 24"><path d="M20 12H4m7-7l-7 7 7 7"/></symbol>
   <symbol id="i-toca" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
   <symbol id="i-para" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="5"/></symbol>
@@ -187,6 +197,7 @@ textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overfl
     <input id="busca" type="search" placeholder="Buscar música ou cantor" aria-label="Buscar música ou cantor">
     <div class="fila" style="margin-top:12px">
       <button id="soFav" aria-pressed="false"><svg class="i"><use href="#i-estrela"/></svg>Favoritas</button>
+      <button id="foto" class="forte" hidden><svg class="i"><use href="#i-camera"/></svg>Foto da música</button>
       <button id="nova">Adicionar música</button>
     </div>
     <ul class="lista" id="lista"></ul>
@@ -214,6 +225,11 @@ textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overfl
     <div>
     <h1 id="titulo"></h1>
     <p id="dados" class="suave"></p>
+    <div id="conferir" hidden>
+      <p><b>Confira antes de salvar.</b> A leitura da foto pode errar algum acorde.</p>
+      <ul id="duvidas"></ul>
+      <div class="fila"><button id="guardarLida" class="forte">Salvar música</button><button id="corrigir">Corrigir</button><button id="verFoto">Ver a foto</button></div>
+    </div>
     <button id="anotado" hidden></button>
     <div id="letra"></div>
     </div>
@@ -258,6 +274,19 @@ textarea{min-height:46vh;font:16px/1.4 Consolas,monospace;white-space:pre;overfl
 </section>
 
 <dialog id="dlg"><div id="dlgCorpo"></div><form method="dialog"><button class="forte" style="width:100%">Fechar</button></form></dialog>
+<dialog id="dlgFoto" aria-labelledby="tFoto">
+  <h2 id="tFoto">Foto da música</h2>
+  <p id="msgFoto" role="status"></p>
+  <div id="fotos" class="fila"></div>
+  <div id="botoesFoto">
+    <button id="tirar"><svg class="i"><use href="#i-camera"/></svg><span>Tirar foto</span></button>
+    <button id="galeria">Escolher foto pronta</button>
+    <button id="lerFoto" class="forte" hidden>Ler a música</button>
+  </div>
+  <button id="fecharFoto">Cancelar</button>
+  <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="album" type="file" accept="image/*" multiple hidden>
+</dialog>
 <div id="aviso" role="status" hidden></div>
 
 <script>
@@ -438,6 +467,8 @@ function mostrar(){
   const m=atual,n=m.tr||0,tom=mudaTom(m.tom,n),bem=usaBemol(tom),usados=new Set();
   const tr=c=>{const x=muda(c,n,bem);usados.add(x);return x};
   $('titulo').textContent=m.titulo;
+  const nova=m===lida;$('conferir').hidden=!nova;$('editar').hidden=$('fav').hidden=nova;
+  if(nova)$('duvidas').replaceChildren(...m.duvidas.map(d=>el('li','',d)));
   $('dados').textContent=[m.artista,m.ritmo&&'Ritmo: '+m.ritmo,m.tom&&'Tom original: '+m.tom].filter(Boolean).join(' · ');
   $('tom').textContent=tom||(n>0?'+'+n:n);
   $('fav').setAttribute('aria-pressed',!!m.fav);
@@ -480,6 +511,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('tela'
 /* ---------- Lista ---------- */
 const semAcento=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function listar(){
+  $('foto').hidden=!(API_FOTO&&cfg.chave);
   const q=semAcento($('busca').value.trim());
   const r=musicas.filter(m=>(!soFav||m.fav)&&semAcento(m.titulo+' '+m.artista).includes(q)).sort((a,b)=>a.titulo.localeCompare(b.titulo,'pt-BR'));
   $('lista').replaceChildren(...r.map(m=>{
@@ -493,10 +525,10 @@ $('soFav').onclick=()=>{soFav=!soFav;$('soFav').setAttribute('aria-pressed',soFa
 $('nova').onclick=()=>location.hash='nova';
 
 /* ---------- Edição ---------- */
-let editando=null;
-function abreEdicao(m){
-  editando=m;$('tituloEd').textContent=m?'Editar música':'Adicionar música';
-  for(const [i,k] of [['eTitulo','titulo'],['eArtista','artista'],['eTom','tom'],['eRitmo','ritmo'],['eTexto','texto']])$(i).value=m?.[k]||'';
+let editando=null,corrigindo=false,lida=null;
+function abreEdicao(m,r){
+  editando=m;corrigindo=!!r;$('tituloEd').textContent=m?'Editar música':'Adicionar música';
+  for(const [i,k] of [['eTitulo','titulo'],['eArtista','artista'],['eTom','tom'],['eRitmo','ritmo'],['eTexto','texto']])$(i).value=(m||r)?.[k]||'';
   $('apagar').hidden=!m;
 }
 $('procurar').onclick=()=>{
@@ -512,13 +544,60 @@ $('salvar').onclick=()=>{
   const texto=converter(bruto);
   if(!t){const a=[...texto.matchAll(/\[([^\]]+)\]/g)].map(x=>x[1]).find(x=>RE.test(x));if(a)t=mudaTom(a,0)}
   const d={titulo,artista:$('eArtista').value.trim(),ritmo:$('eRitmo').value.trim(),tom:t,texto};
-  let m=editando;if(m){if(m.tom!==t)m.tr=0;Object.assign(m,d)}else{m={id:'m'+Date.now().toString(36),...d};musicas.push(m)}
+  let m=editando;if(m){if(m.tom!==t)m.tr=0;Object.assign(m,d)}else{m={id:'m'+Date.now().toString(36),...d};if(corrigindo&&lida){m.tomAnotado=lida.tomAnotado;lida=null}musicas.push(m)}
   if(salvarTudo())location.replace('#m='+encodeURIComponent(m.id));
 };
-$('cancelar').onclick=()=>location.replace(editando?'#m='+encodeURIComponent(editando.id):'#');
+$('cancelar').onclick=()=>location.replace(corrigindo?'#lida':editando?'#m='+encodeURIComponent(editando.id):'#');
 $('apagar').onclick=()=>{if(confirm('Apagar "'+editando.titulo+'"? Não dá para desfazer.')){musicas=musicas.filter(x=>x!==editando);cfg.apagadas=(cfg.apagadas||[]).concat(editando.id);salvarCfg();salvarTudo();location.replace('#')}};
 $('editar').onclick=()=>location.replace('#e='+encodeURIComponent(atual.id));
-$('voltar').onclick=()=>location.hash='';
+$('voltar').onclick=()=>{if(atual===lida&&lida){if(!confirm('Sair sem salvar esta música?'))return;lida=null}location.hash=''};
+
+/* ---------- Foto da música ---------- */
+/* Endereço da API (pasta api/). Vazio = botão escondido. */
+const API_FOTO=location.hostname==='localhost'?'http://localhost:8787':'';
+let fotos=[],pedido=null;
+function verFotos(){
+  $('fotos').replaceChildren(...fotos.map((f,i)=>{const b=el('button'),im=el('img');im.src=f;im.alt='Página '+(i+1);b.append(im,el('span','','Remover'));b.setAttribute('aria-label','Remover a página '+(i+1));b.onclick=()=>{fotos.splice(i,1);verFotos()};return b}));
+  $('lerFoto').hidden=!fotos.length;$('tirar').hidden=$('galeria').hidden=fotos.length>=4;
+  $('tirar').querySelector('span').textContent=fotos.length?'Tirar foto de outra página':'Tirar foto';
+  $('msgFoto').textContent=fotos.length?'Se a música continua em outra página, junte mais uma foto.':'Deixe a página reta, inteira na foto e com boa luz.';
+}
+$('foto').onclick=()=>{fotos=[];verFotos();$('dlgFoto').showModal()};
+$('tirar').onclick=()=>$('camera').click();$('galeria').onclick=()=>$('album').click();
+async function reduzir(f){
+  const u=URL.createObjectURL(f);
+  try{const im=new Image();im.src=u;await im.decode();
+    const e=Math.min(1,2200/Math.max(im.naturalWidth,im.naturalHeight)),c=el('canvas');c.width=Math.round(im.naturalWidth*e);c.height=Math.round(im.naturalHeight*e);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85);
+  }finally{URL.revokeObjectURL(u)}
+}
+$('camera').onchange=$('album').onchange=async e=>{
+  const fs=[...e.target.files];e.target.value='';
+  try{for(const f of fs)if(fotos.length<4)fotos.push(await reduzir(f));verFotos()}catch{verFotos();$('msgFoto').textContent='Não consegui abrir esta foto. Tente outra.'}
+};
+const senhaFoto=async()=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('foto:'+cfg.chave)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+function lendo(v){$('botoesFoto').hidden=v;for(const b of $('fotos').children)b.disabled=v}
+$('lerFoto').onclick=async()=>{
+  const p=pedido=new AbortController();lendo(true);$('msgFoto').textContent='Lendo a música. Pode levar um ou dois minutos.';
+  let erro='';acesa(true);
+  try{
+    const r=await fetch(API_FOTO+'/ler',{method:'POST',signal:p.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+await senhaFoto()},body:JSON.stringify({imagens:fotos})});
+    const j=await r.json();if(!r.ok)erro=j.erro||'Não consegui ler. Tente de novo.';
+    else{lida={id:'lida',titulo:j.titulo,artista:j.artista,ritmo:j.ritmo,tom:parte(j.tom)?j.tom:'',tomAnotado:parte(j.tomAnotado)?j.tomAnotado:'',texto:converter(j.texto),duvidas:j.duvidas||[],fotos:fotos.slice()}}
+  }catch{erro='Não consegui falar com a leitura de fotos. Confira a internet.'}
+  if(pedido!==p)return;
+  pedido=null;lendo(false);if(erro){verFotos();$('msgFoto').textContent=erro;return}
+  $('dlgFoto').close();location.hash='lida';
+};
+$('fecharFoto').onclick=()=>$('dlgFoto').close();
+$('dlgFoto').addEventListener('close',()=>{const p=pedido;pedido=null;p?.abort();lendo(false);if($('tela').hidden)acesa(false)});
+$('guardarLida').onclick=()=>{
+  const {duvidas,fotos:_,...d}=lida,m={...d,id:'m'+Date.now().toString(36)};musicas.push(m);
+  if(salvarTudo()){lida=null;location.replace('#m='+encodeURIComponent(m.id));avisar('Música salva')}else musicas.pop();
+};
+$('corrigir').onclick=()=>location.replace('#corrigir');
+$('verFoto').onclick=()=>{$('dlgCorpo').replaceChildren(...lida.fotos.map((f,i)=>{const im=el('img');im.src=f;im.alt='Foto da página '+(i+1);return im}));$('dlg').classList.add('grande');$('dlg').showModal()};
+$('dlg').addEventListener('close',()=>$('dlg').classList.remove('grande'));
 
 /* ---------- Arquivo ---------- */
 $('importar').onclick=()=>$('arquivo').click();
@@ -549,7 +628,7 @@ async function buscarMusicas(aviso){
     receber(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:b.slice(0,16)},k,b.slice(16))),true);
   }catch{if(aviso)avisar('Não consegui abrir as músicas. Confira o link e a internet.')}
 }
-function usarChave(v){history.replaceState(null,'',location.pathname);cfg.chave=v;salvarCfg();buscarMusicas(true)}
+function usarChave(v){history.replaceState(null,'',location.pathname);cfg.chave=v;salvarCfg();listar();buscarMusicas(true)}
 /* Endereço curto (#1234567890): os números abrem codigo.bin, que guarda a chave */
 async function abrirPeloEndereco(cod){
   history.replaceState(null,'',location.pathname);
@@ -572,10 +651,10 @@ $('exportar').onclick=async()=>{
 /* ---------- Navegação ---------- */
 function rota(){
   rolar(false);const [k,v]=location.hash.slice(1).split('=');if(k==='k'&&v)usarChave(v);if(/^\d{10}$/.test(k))abrirPeloEndereco(k);
-  const m=v&&musicas.find(x=>x.id===decodeURIComponent(v));
-  const qual=k==='nova'||(k==='e'&&m)?'edicao':k==='m'&&m?'tela':'inicio';
+  const m=k==='lida'?lida:v&&musicas.find(x=>x.id===decodeURIComponent(v)),corr=k==='corrigir'&&lida;
+  const qual=k==='nova'||corr||(k==='e'&&m)?'edicao':(k==='m'||k==='lida')&&m?'tela':'inicio';
   for(const i of ['inicio','tela','edicao'])$(i).hidden=i!==qual;
-  if(qual==='tela'){atual=m;mostrar()}else if(qual==='edicao')abreEdicao(m||null);else listar();
+  if(qual==='tela'){atual=m;mostrar()}else if(qual==='edicao')corr?abreEdicao(null,lida):abreEdicao(m||null);else listar();
   acesa(qual==='tela');scrollTo(0,0);
 }
 addEventListener('hashchange',rota);

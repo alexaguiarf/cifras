@@ -1,3 +1,8 @@
 # As musicas nunca vao para o GitHub
 *.json
 *.txt
+
+# Cloudflare: segredos e arquivos temporarios
+.dev.vars*
+.wrangler/
+node_modules/
