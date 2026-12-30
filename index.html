@@ -555,7 +555,7 @@ $('voltar').onclick=()=>{if(atual===lida&&lida){if(!confirm('Sair sem salvar est
 
 /* ---------- Foto da música ---------- */
 /* Endereço da API (pasta api/). Vazio = botão escondido. */
-const API_FOTO='';
+const API_FOTO='https://cifras-foto.alex-aguiar-filho.workers.dev';
 let fotos=[],pedido=null;
 function verFotos(){
   $('fotos').replaceChildren(...fotos.map((f,i)=>{const b=el('button'),im=el('img');im.src=f;im.alt='Página '+(i+1);b.append(im,el('span','','Remover'));b.setAttribute('aria-label','Remover a página '+(i+1));b.onclick=()=>{fotos.splice(i,1);verFotos()};
@@ -586,7 +586,7 @@ $('camera').onchange=$('album').onchange=async e=>{
 const senhaFoto=async()=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('foto:'+cfg.chave)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 function lendo(v){$('botoesFoto').hidden=v;for(const b of $('fotos').querySelectorAll('button'))b.disabled=v}
 $('lerFoto').onclick=async()=>{
-  const p=pedido=new AbortController();lendo(true);$('msgFoto').textContent='Lendo a música. Leva mais ou menos um minuto.';
+  const p=pedido=new AbortController();lendo(true);$('msgFoto').textContent='Lendo a música. Leva menos de um minuto.';
   let erro='';acesa(true);
   try{
     const r=await fetch(API_FOTO+'/ler',{method:'POST',signal:p.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+await senhaFoto()},body:JSON.stringify({fotos})});
