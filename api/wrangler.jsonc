@@ -1,13 +1,13 @@
 {
-  // API que lê a foto de uma cifra. Segredos (nunca neste arquivo): DEEPSEEK_API_KEY e SENHA_APP.
+  // API que lê a foto de uma cifra. Segredos (nunca neste arquivo): ANTHROPIC_API_KEY e SENHA_APP.
   "name": "cifras-foto",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "vars": {
     "ORIGENS": "https://alexaguiarf.github.io",
-    "DEEPSEEK_URL": "https://api.deepseek.com/chat/completions",
-    "MODELO": "deepseek-flash",
+    "MODELO": "claude-opus-5-6",
+    "ESFORCO": "medium",
     "LIMITE_DIA": "60"
   },
   "durable_objects": { "bindings": [{ "name": "CONTADOR", "class_name": "Contador" }] },
